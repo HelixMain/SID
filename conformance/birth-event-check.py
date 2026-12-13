@@ -13,10 +13,50 @@ be used to sign a real agent's certificate, and this script publishes nothing.
 """
 import hashlib
 import json
+import os
 import sys
+from pathlib import Path
 
 KIND = 30401
 CREATED_AT = 1762822620  # fixed so the vector is reproducible
+
+
+def minipae_candidates() -> list[str]:
+    """Where to look for the minipae module, in priority order.
+
+    1. ``MINIPAE_PATH`` env override, if set.
+    2. The local checkout: this file is ``<repos>/sid/conformance/…``,
+       so the sibling ``<repos>/minipae`` checkout.
+    3. The historical ``/opt/ares/minipae`` location, as a fallback.
+    """
+    candidates: list[str] = []
+    override = os.environ.get("MINIPAE_PATH")
+    if override:
+        candidates.append(override)
+    local = Path(__file__).resolve().parents[2] / "minipae"
+    candidates.append(str(local))
+    candidates.append("/opt/ares/minipae")
+    return candidates
+
+
+def import_minipae():
+    last_error: Exception | None = None
+    for candidate in minipae_candidates():
+        if candidate in sys.path:
+            sys.path.remove(candidate)
+        sys.path.insert(0, candidate)
+        sys.modules.pop("minipae", None)
+        try:
+            import minipae  # noqa: PLC0415
+
+            return minipae
+        except Exception as e:  # noqa: BLE001 - try the next candidate
+            last_error = e
+            sys.modules.pop("minipae", None)
+            continue
+    raise ImportError(
+        f"minipae not importable from {minipae_candidates()}: {last_error}"
+    )
 
 
 def main(path: str) -> int:
@@ -36,8 +76,7 @@ def main(path: str) -> int:
             problems.append(f"content must not carry {forbidden}")
 
     try:
-        sys.path.insert(0, "/opt/ares/minipae")
-        import minipae
+        minipae = import_minipae()
     except Exception as e:  # noqa: BLE001
         print(f"verifier_unavailable: minipae not importable ({e})")
         return 3
@@ -53,6 +92,8 @@ def main(path: str) -> int:
     if not ok:
         problems.append("BIP-340 signature did not verify")
 
+    print("warning     fixed test key (sha256 of 'sid-birth-event-proof') — "
+          "test vector only, never sign a real certificate with it")
     print(f"kind        {ev['kind']}")
     print(f"d tag       {dict((t[0], t[1]) for t in tags).get('d')}")
     print(f"event id    {eid}")
