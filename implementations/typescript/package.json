@@ -1,10 +1,10 @@
 {
   "name": "@sid-protocol/core",
   "version": "0.2.0",
-  "description": "SID — Sovereign ID / Super Intelligence Document (sid/0.1 and sid/0.2): canonicalization, hash chain, SID.md emitter/parser/verifier, character/profiles rules, kind-30401 birth event",
+  "description": "SID \u2014 Sovereign ID / Super Intelligence Document (sid/0.1 and sid/0.2): canonicalization, hash chain, SID.md emitter/parser/verifier, character/profiles rules, kind-30401 birth event",
   "license": "MIT",
-  "main": "dist/canonical.js",
-  "types": "dist/canonical.d.ts",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "type": "commonjs",
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -16,5 +16,23 @@
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
     "typescript": "^5.6.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./canonical": {
+      "types": "./dist/canonical.d.ts",
+      "require": "./dist/canonical.js",
+      "default": "./dist/canonical.js"
+    },
+    "./anchoring": {
+      "types": "./dist/anchoring.d.ts",
+      "require": "./dist/anchoring.js",
+      "default": "./dist/anchoring.js"
+    },
+    "./package.json": "./package.json"
   }
 }

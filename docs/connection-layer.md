@@ -43,7 +43,10 @@ to GitHub (no push from the SID steward).
   `verifyAnchoring(anchoring, evidence)` (`implementations/python/anchoring.py`,
   `implementations/typescript/src/anchoring.ts`). Evidence is
   `{header_hex, txids, proof_message}`; missing evidence is a refusal.
-- Suites: TypeScript 57/57, Python vectors 20/20, anchor vectors 8/8.
+  The npm package root re-exports both modules (`src/index.ts`), so a consumer
+  calls `require("@sid-protocol/core").verifyAnchoring(...)`; the `./canonical`
+  and `./anchoring` subpaths and `dist/canonical.js` keep working unchanged.
+- Suites: TypeScript 75/75, Python vectors 20/20, anchor vectors 8/8.
 
 ### 2. `sid-memory-adapters` — memory root + anchor input
 
