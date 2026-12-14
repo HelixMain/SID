@@ -77,7 +77,7 @@ test("a wrong token is refused with 401", async () => {
   const { status } = await call(
     "/sid/verify",
     { cert: minimal },
-    { token: "not-the-gatekeeper-token" },
+    { token: "not-a-real-gatekeeper-token" },
   );
   assert.equal(status, 401);
 });
