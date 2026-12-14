@@ -16,6 +16,12 @@
  * - **No self-edit.** The caller identifies itself with `x-sid-actor`; an actor
  *   equal to the certificate's `id` is refused with 403 (read rule 4: you do
  *   not edit your own certificate).
+ * - **Scoped rotation.** `SID_SERVICE_TOKEN` is the live token; an optional
+ *   `SID_SERVICE_TOKEN_PREVIOUS` is accepted only inside
+ *   `SID_SERVICE_TOKEN_GRACE_SECONDS` after rotation, then refused with an
+ *   `x-sid-token: expired-previous` receipt. Successful auth says which token
+ *   was used (`x-sid-token: current|previous`). Rotation is idempotent, and no
+ *   token value is ever logged or echoed.
  * - **Verify is advisory, auth is not.** A tampered certificate returns
  *   `200 {ok:false, errors:[...]}` because verification is the answer, not an
  *   auth failure. Only auth problems are 401/403.
@@ -50,7 +56,18 @@ const MAX_BODY_BYTES = 1024 * 1024;
 export interface ServiceConfig {
   /** Gatekeeper bearer token. Required; compare happens in constant time. */
   readonly token: string;
-  /** Clock for `updated` and the changelog note; injectable for tests. */
+  /**
+   * The token being rotated out. Accepted only inside the declared grace
+   * window (`rotationGraceSeconds`, default 0 = refused immediately). This is
+   * how a token is revoked without an outage: new token in use, old one dies
+   * on schedule.
+   */
+  readonly previousToken?: string;
+  /** Bounded overlap in seconds after `rotatedAt`; 0 means no overlap. */
+  readonly rotationGraceSeconds?: number;
+  /** When the rotation took effect, epoch milliseconds. Defaults to start-up. */
+  readonly rotatedAt?: number;
+  /** Clock for `updated`, the grace window and the changelog note. */
   readonly now?: () => Date;
 }
 
@@ -85,6 +102,31 @@ function tokenMatches(expected: string, provided: string | undefined): boolean {
   const a = createHash("sha256").update(expected, "utf8").digest();
   const b = createHash("sha256").update(provided, "utf8").digest();
   return timingSafeEqual(a, b);
+}
+
+/**
+ * Which token the caller presented: `current`, `previous` (still inside the
+ * grace window), `expired-previous` (rotation done, overlap over) or `unknown`.
+ * Rotation is idempotent: a `previousToken` equal to `token` is ignored.
+ */
+export function classifyToken(
+  config: ServiceConfig,
+  provided: string | undefined,
+  nowMs: number,
+): "current" | "previous" | "expired-previous" | "unknown" {
+  if (!provided) return "unknown";
+  if (tokenMatches(config.token, provided)) return "current";
+  const previous = config.previousToken;
+  if (!previous || previous === config.token) return "unknown";
+  if (!tokenMatches(previous, provided)) return "unknown";
+  return nowMs < rotationDeadline(config) ? "previous" : "expired-previous";
+}
+
+/** Epoch ms at which the previous token stops being accepted. */
+function rotationDeadline(config: ServiceConfig): number {
+  const rotatedAt = config.rotatedAt ?? 0;
+  const grace = Math.max(0, config.rotationGraceSeconds ?? 0);
+  return rotatedAt + grace * 1000;
 }
 
 /**
@@ -189,6 +231,8 @@ export function createHandler(config: ServiceConfig) {
     throw new Error("service requires a gatekeeper token (SID_SERVICE_TOKEN)");
   }
   const now = config.now ?? (() => new Date());
+  // A previous token with no declared rotation time started decaying at boot.
+  const effective: ServiceConfig = { ...config, rotatedAt: config.rotatedAt ?? now().getTime() };
 
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = (req.url || "/").split("?")[0];
@@ -209,7 +253,23 @@ export function createHandler(config: ServiceConfig) {
     const provided = typeof auth === "string" && auth.startsWith("Bearer ")
       ? auth.slice("Bearer ".length).trim()
       : undefined;
-    if (!tokenMatches(config.token, provided)) {
+    const tokenState = classifyToken(effective, provided, now().getTime());
+    if (tokenState === "expired-previous") {
+      // Rotation receipt: names the state, never the token.
+      send(
+        res,
+        401,
+        {
+          ok: false,
+          error:
+            "unauthorized: the previous gatekeeper token was rotated out and its grace window ended",
+          rotated_at: new Date(effective.rotatedAt as number).toISOString(),
+        },
+        { "www-authenticate": 'Bearer realm="sid"', "x-sid-token": "expired-previous" },
+      );
+      return;
+    }
+    if (tokenState === "unknown") {
       send(
         res,
         401,
@@ -242,7 +302,7 @@ export function createHandler(config: ServiceConfig) {
         errors: result.errors,
         agent: parsed.cert && typeof parsed.cert === "object" ? parsed.cert.id ?? null : null,
         checked_at: now().toISOString(),
-      });
+      }, { "x-sid-token": tokenState });
       return;
     }
 
@@ -271,7 +331,7 @@ export function createHandler(config: ServiceConfig) {
         hash: result.cert.hash,
         previous_hash: result.previousHash,
         cert: result.cert,
-      });
+      }, { "x-sid-token": tokenState });
     } catch (error) {
       if (error instanceof EditRefused) {
         send(res, error.status, { ok: false, error: error.message, errors: error.errors });
@@ -304,11 +364,20 @@ export function main(): number {
     );
     return 2;
   }
-  const server = createSidService({ token });
+  const server = createSidService({
+    token,
+    previousToken: process.env.SID_SERVICE_TOKEN_PREVIOUS || undefined,
+    rotationGraceSeconds: Number(process.env.SID_SERVICE_TOKEN_GRACE_SECONDS || 0),
+  });
   server.listen(port, host, () => {
+    const previous = process.env.SID_SERVICE_TOKEN_PREVIOUS;
     process.stdout.write(
       `${SERVICE_VERSION} listening on http://${host}:${port} ` +
-        `(token fingerprint ${sha256(token).slice(0, 12)})\n`,
+        `(token fingerprint ${sha256(token).slice(0, 12)}` +
+        (previous
+          ? `; previous token in grace for ${Number(process.env.SID_SERVICE_TOKEN_GRACE_SECONDS || 0)}s`
+          : "") +
+        ")\n",
     );
   });
   return 0;

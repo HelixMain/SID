@@ -18,11 +18,23 @@ SID_SERVICE_TOKEN=<gatekeeper token> SID_SERVICE_PORT=8787 node dist/service.js
 | Env var | Meaning |
 |---|---|
 | `SID_SERVICE_TOKEN` | Gatekeeper bearer token. Required: the service refuses to start without it. Names only in code; the value never appears in a response or a log line. |
+| `SID_SERVICE_TOKEN_PREVIOUS` | Optional token being rotated out. Accepted only inside the grace window, then refused with `x-sid-token: expired-previous`. |
+| `SID_SERVICE_TOKEN_GRACE_SECONDS` | Bounded overlap for the previous token, default `0` (immediate revocation). |
 | `SID_SERVICE_PORT` | Port, default `8787`. |
 | `SID_SERVICE_HOST` | Bind address, default `127.0.0.1` (loopback unless a caller deliberately changes it). |
 
 Start-up prints a token **fingerprint** (first 12 hex of its SHA-256), never the
-token itself.
+token itself, and says whether a previous token is in grace (never its value).
+
+## Token rotation
+
+Rotate by starting with the new token in `SID_SERVICE_TOKEN` and the old one in
+`SID_SERVICE_TOKEN_PREVIOUS`, with a grace window long enough to restart the
+callers. Inside the window the old token still answers (`x-sid-token: previous`);
+after it, every call with the old token is refused `401` with
+`x-sid-token: expired-previous` and a `rotated_at` receipt. Rotation is
+idempotent (a previous token equal to the current one is ignored), never mints a
+version for an expired token, and no token value is logged or echoed.
 
 ## Routes
 
