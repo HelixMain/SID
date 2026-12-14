@@ -23,6 +23,14 @@ A birth certificate is not a description. It is the genesis record of an identit
 *descended from whom*. Every later version is the agent's biography: the card-protocol's
 `previous_hash` chain becomes a life.
 
+## Verify and mint over HTTP
+
+`implementations/typescript/src/service.ts` exposes the two operations a
+gatekeeper system needs as an authenticated API: `POST /sid/verify` and
+`POST /sid/edit` (mints the next version, never a v1). Bearer token from
+`SID_SERVICE_TOKEN`; loopback by default. Endpoints, rules and the evidence run
+are in [docs/sid-service.md](docs/sid-service.md).
+
 ## Read rules (agents)
 
 1. Read the frontmatter first. `status: cast` means minted but not yet anchored to Bitcoin:
