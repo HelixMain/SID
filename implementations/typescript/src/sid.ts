@@ -224,6 +224,35 @@ const SECTION_TITLES: [string, string][] = [
   ["lifecycle", "Lifecycle"],
 ];
 
+/** Keys that live in the frontmatter or get their own handling. */
+const RESERVED_TOP_LEVEL = new Set([
+  "format",
+  "id",
+  "version",
+  "previous_version",
+  "previous_hash",
+  "hash",
+  "acting_hash",
+  "status",
+  "born_at",
+  "updated",
+  "changelog",
+  "appendix",
+  ...SECTION_TITLES.map(([key]) => key),
+]);
+
+/**
+ * Top-level keys this emitter does not know about (e.g. a later spec version's
+ * `lineage`). They are carried verbatim so an export never silently drops a
+ * section the hash already covers — dropping one used to make the emitted
+ * document fail its own verification after re-parse.
+ */
+export function unknownTopLevelKeys(cert: any): string[] {
+  return Object.keys(cert)
+    .filter((k) => !RESERVED_TOP_LEVEL.has(k) && !k.startsWith("_") && cert[k] !== undefined)
+    .sort();
+}
+
 /** Emit SID.md. The stamped hash always reflects the body actually written. */
 export function emitSidMd(cert: any, changelog: string[] = cert.changelog || []): string {
   const h = sidHash(cert);
@@ -250,6 +279,11 @@ export function emitSidMd(cert: any, changelog: string[] = cert.changelog || [])
   if (changelog.length) out.push("## Changelog", "", ...changelog.map((l) => `- ${l}`), "");
   if (cert.appendix !== undefined)
     out.push("## Appendix", "", `<!-- sid:appendix@1 ${JSON.stringify(cert.appendix)} -->`, "");
+  // Unknown top-level sections ride in their own commented block, so a
+  // certificate from a newer spec version still round-trips byte-for-byte.
+  for (const key of unknownTopLevelKeys(cert)) {
+    out.push(`## ${key}`, "", `<!-- sid:${key}@1 ${JSON.stringify(cert[key])} -->`, "");
+  }
   return out.join("\n");
 }
 
@@ -319,7 +353,7 @@ export function parseSidMd(md: string): any {
     else if (/^-?\d+$/.test(v)) v = parseInt(v, 10);
     cert[k] = v;
   }
-  const re = /<!-- sid:([a-z_]+)@1 (\{[\s\S]*?\}) -->/g;
+  const re = /<!-- sid:([A-Za-z0-9_-]+)@1 ([\s\S]*?) -->/g;
   let mm: RegExpExecArray | null;
   while ((mm = re.exec(md))) {
     try {
