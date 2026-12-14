@@ -27,6 +27,12 @@
  *   auth failure. Only auth problems are 401/403.
  * - **Edit verifies before it answers.** A document that fails verification is
  *   400; a new version that fails verification is never emitted (500).
+ * - **Every decision is audited.** With `SID_SERVICE_AUDIT_LOG` set, allow and
+ *   refuse are each appended once to an append-only JSONL log (sequence,
+ *   decision, named code, surface, actor, sid, tenant, note) and are readable
+ *   only through the owner-only `GET /sid/audit` route. If the log cannot be
+ *   written the action is refused (503): the service never acts unlogged. No
+ *   token, key or body text ever reaches the log.
  *
  * Run: `SID_SERVICE_TOKEN=... SID_SERVICE_PORT=8787 node dist/service.js`
  * (binds 127.0.0.1 by default; `SID_SERVICE_HOST` overrides).
@@ -35,9 +41,15 @@
 import { createServer, IncomingMessage, Server, ServerResponse } from "http";
 import { timingSafeEqual, createHash } from "crypto";
 import * as sid from "./sid";
+import { AuditEntry, AuditLog } from "./audit";
 
 export const SERVICE_VERSION = "sid-verify-edit/1";
-export const SERVICE_ROUTES = ["GET /health", "POST /sid/verify", "POST /sid/edit"] as const;
+export const SERVICE_ROUTES = [
+  "GET /health",
+  "POST /sid/verify",
+  "POST /sid/edit",
+  "GET /sid/audit",
+] as const;
 
 /** Fields the service owns. A caller may never set them in `changes`. */
 export const SERVICE_OWNED_FIELDS = [
@@ -69,6 +81,12 @@ export interface ServiceConfig {
   readonly rotatedAt?: number;
   /** Clock for `updated`, the grace window and the changelog note. */
   readonly now?: () => Date;
+  /**
+   * Append-only decision log. When absent, no decision is recorded — and the
+   * service is honest about that rather than pretending. When present, an
+   * unwritable log refuses the action instead of performing it unlogged.
+   */
+  readonly audit?: AuditLog;
 }
 
 export interface EditRequest {
@@ -233,9 +251,32 @@ export function createHandler(config: ServiceConfig) {
   const now = config.now ?? (() => new Date());
   // A previous token with no declared rotation time started decaying at boot.
   const effective: ServiceConfig = { ...config, rotatedAt: config.rotatedAt ?? now().getTime() };
+  const audit = config.audit;
+
+  /** Append one decision. False means the log refused it: do not act. */
+  const record = (entry: Omit<AuditEntry, "seq" | "at">): boolean => {
+    if (!audit) return true;
+    try {
+      audit.append(entry);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const refuseUnlogged = (res: ServerResponse): void => {
+    send(res, 503, {
+      ok: false,
+      error: "audit log unavailable: the action is refused rather than performed unlogged",
+    });
+  };
 
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = (req.url || "/").split("?")[0];
+    const surface = `${req.method} ${url}`;
+    const actor = typeof req.headers["x-sid-actor"] === "string"
+      ? String(req.headers["x-sid-actor"]).trim()
+      : "";
 
     if (req.method === "GET" && url === "/health") {
       // Liveness only: states routes and needs no auth, exposes no data.
@@ -243,39 +284,88 @@ export function createHandler(config: ServiceConfig) {
       return;
     }
 
-    const routes = new Set(["/sid/verify", "/sid/edit"]);
-    if (!routes.has(url) || req.method !== "POST") {
+    const isAuditRead = req.method === "GET" && url === "/sid/audit";
+    const known = new Set(["/sid/verify", "/sid/edit"]);
+    if (!isAuditRead && (!known.has(url) || req.method !== "POST")) {
+      // Unknown routes are 404 before auth: there is nothing to authorise.
       send(res, 404, { ok: false, error: "not found", routes: SERVICE_ROUTES });
       return;
     }
 
-    const auth = req.headers["authorization"];
-    const provided = typeof auth === "string" && auth.startsWith("Bearer ")
-      ? auth.slice("Bearer ".length).trim()
-      : undefined;
-    const tokenState = classifyToken(effective, provided, now().getTime());
-    if (tokenState === "expired-previous") {
-      // Rotation receipt: names the state, never the token.
-      send(
-        res,
-        401,
-        {
-          ok: false,
-          error:
-            "unauthorized: the previous gatekeeper token was rotated out and its grace window ended",
-          rotated_at: new Date(effective.rotatedAt as number).toISOString(),
-        },
-        { "www-authenticate": 'Bearer realm="sid"', "x-sid-token": "expired-previous" },
-      );
-      return;
-    }
-    if (tokenState === "unknown") {
-      send(
-        res,
-        401,
-        { ok: false, error: "unauthorized: a gatekeeper bearer token is required" },
-        { "www-authenticate": 'Bearer realm="sid"' },
-      );
+    /** Token gate shared by every authenticated route; null = already answered. */
+    const tokenState = ((): "current" | "previous" | null => {
+      const auth = req.headers["authorization"];
+      const provided = typeof auth === "string" && auth.startsWith("Bearer ")
+        ? auth.slice("Bearer ".length).trim()
+        : undefined;
+      const state = classifyToken(effective, provided, now().getTime());
+      if (state === "expired-previous") {
+        if (!record({
+          decision: "refuse",
+          code: "token.expired-previous",
+          surface,
+          actor: actor || null,
+          sid: null,
+          tenant: null,
+          note: "previous token outside its declared grace window",
+        })) {
+          refuseUnlogged(res);
+          return null;
+        }
+        // Rotation receipt: names the state, never the token.
+        send(
+          res,
+          401,
+          {
+            ok: false,
+            error:
+              "unauthorized: the previous gatekeeper token was rotated out and its grace window ended",
+            rotated_at: new Date(effective.rotatedAt as number).toISOString(),
+          },
+          { "www-authenticate": 'Bearer realm="sid"', "x-sid-token": "expired-previous" },
+        );
+        return null;
+      }
+      if (state === "unknown") {
+        if (!record({
+          decision: "refuse",
+          code: "token.unknown",
+          surface,
+          actor: actor || null,
+          sid: null,
+          tenant: null,
+          note: "no valid gatekeeper bearer token presented",
+        })) {
+          refuseUnlogged(res);
+          return null;
+        }
+        send(
+          res,
+          401,
+          { ok: false, error: "unauthorized: a gatekeeper bearer token is required" },
+          { "www-authenticate": 'Bearer realm="sid"' },
+        );
+        return null;
+      }
+      return state;
+    })();
+    if (!tokenState) return;
+
+    if (isAuditRead) {
+      // Owner-only read of the decision log: same gatekeeper token, no writes.
+      if (!record({
+        decision: "allow",
+        code: "audit.read",
+        surface,
+        actor: actor || null,
+        sid: null,
+        tenant: null,
+      })) {
+        refuseUnlogged(res);
+        return;
+      }
+      const entries = audit ? audit.read() : [];
+      send(res, 200, { ok: true, count: entries.length, entries }, { "x-sid-token": tokenState });
       return;
     }
 
@@ -295,27 +385,63 @@ export function createHandler(config: ServiceConfig) {
       return;
     }
 
+    const certId = parsed.cert && typeof parsed.cert === "object" && typeof parsed.cert.id === "string"
+      ? parsed.cert.id
+      : null;
+
     if (url === "/sid/verify") {
       const result = sid.verifySid(parsed.cert, parsed.previous);
+      if (!record({
+        decision: "allow",
+        code: "verify.completed",
+        surface,
+        actor: actor || null,
+        sid: certId,
+        tenant: null,
+        note: `checks ok: ${result.ok}; token: ${tokenState}`,
+      })) {
+        refuseUnlogged(res);
+        return;
+      }
       send(res, 200, {
         ok: result.ok,
         errors: result.errors,
-        agent: parsed.cert && typeof parsed.cert === "object" ? parsed.cert.id ?? null : null,
+        agent: certId,
         checked_at: now().toISOString(),
       }, { "x-sid-token": tokenState });
       return;
     }
 
     // POST /sid/edit — gatekeeper mint of the next version.
-    const actor = typeof req.headers["x-sid-actor"] === "string"
-      ? String(req.headers["x-sid-actor"]).trim()
-      : "";
     if (!actor) {
+      if (!record({
+        decision: "refuse",
+        code: "edit.actor-required",
+        surface,
+        actor: null,
+        sid: certId,
+        tenant: null,
+        note: "x-sid-actor is required for an edit",
+      })) {
+        refuseUnlogged(res);
+        return;
+      }
       send(res, 400, { ok: false, error: "x-sid-actor header is required for an edit" });
       return;
     }
-    const current = parsed.cert;
-    if (current && typeof current === "object" && actor === current.id) {
+    if (certId && actor === certId) {
+      if (!record({
+        decision: "refuse",
+        code: "edit.self",
+        surface,
+        actor,
+        sid: certId,
+        tenant: null,
+        note: "an agent does not edit its own certificate",
+      })) {
+        refuseUnlogged(res);
+        return;
+      }
       send(res, 403, {
         ok: false,
         error: "self-edit refused: an agent does not edit its own certificate",
@@ -325,6 +451,18 @@ export function createHandler(config: ServiceConfig) {
 
     try {
       const result = buildNextVersion(parsed as EditRequest, now().toISOString());
+      if (!record({
+        decision: "allow",
+        code: "edit.minted",
+        surface,
+        actor,
+        sid: result.cert.id,
+        tenant: null,
+        note: `version ${result.version} from token ${tokenState}`,
+      })) {
+        refuseUnlogged(res);
+        return;
+      }
       send(res, 201, {
         ok: true,
         version: result.version,
@@ -334,6 +472,18 @@ export function createHandler(config: ServiceConfig) {
       }, { "x-sid-token": tokenState });
     } catch (error) {
       if (error instanceof EditRefused) {
+        if (!record({
+          decision: "refuse",
+          code: error.status === 403 ? "edit.forbidden" : "edit.refused",
+          surface,
+          actor,
+          sid: certId,
+          tenant: null,
+          note: error.message,
+        })) {
+          refuseUnlogged(res);
+          return;
+        }
         send(res, error.status, { ok: false, error: error.message, errors: error.errors });
         return;
       }

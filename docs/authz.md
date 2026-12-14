@@ -13,7 +13,9 @@ Nothing here is aspirational: a route listed without a check is listed under
 | 5 | any route | `service.ts:247` | unknown route or non-POST → 404 | `service.test.ts` "unknown routes are 404" |
 | 6 | any route | `service.ts:54` | body over 1 MiB → 413; non-JSON → 400 | `service.test.ts` "a broken body is refused, not crashed on" |
 | 7 | no side effect | `service.test.ts:122`, `service-rotation.test.ts` | a refused edit returns no certificate and mints no version | "an unauthorised edit is refused with 401 and mints nothing" |
-| 8 | token handling | `service.ts:112`, `main()` | no token value in a response or a log; start-up prints a SHA-256 fingerprint only | `service.test.ts` "the gatekeeper token never appears in a response"; `service-rotation.test.ts` "no response ever echoes a token" |
+| 8 | `GET /sid/audit` | `service.ts` audit route | gatekeeper token required; owner-only read of the decision log; the read is itself appended as `audit.read` | `service-audit.test.ts` "the audit listing is owner-only..." |
+| 9 | every decision | `service.ts` `record()`, `src/audit.ts` | allow and refuse appended once with a named code, actor, sid and tenant; unwritable log → 503, no action | "an unwritable log refuses the action instead of acting unlogged" |
+| 10 | token handling | `service.ts:112`, `main()` | no token value in a response or a log; start-up prints a SHA-256 fingerprint only | `service.test.ts` "the gatekeeper token never appears in a response"; `service-rotation.test.ts` "no response ever echoes a token" |
 
 ## Unauthenticated by absence (named, not invented)
 

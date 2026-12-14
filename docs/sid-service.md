@@ -20,6 +20,7 @@ SID_SERVICE_TOKEN=<gatekeeper token> SID_SERVICE_PORT=8787 node dist/service.js
 | `SID_SERVICE_TOKEN` | Gatekeeper bearer token. Required: the service refuses to start without it. Names only in code; the value never appears in a response or a log line. |
 | `SID_SERVICE_TOKEN_PREVIOUS` | Optional token being rotated out. Accepted only inside the grace window, then refused with `x-sid-token: expired-previous`. |
 | `SID_SERVICE_TOKEN_GRACE_SECONDS` | Bounded overlap for the previous token, default `0` (immediate revocation). |
+| `SID_SERVICE_AUDIT_LOG` | Optional path for the append-only decision log. Set, every allow and refuse is appended once; unset, nothing is recorded and the service says so in docs/authz.md. An unwritable log makes the service answer 503 instead of acting unlogged. |
 | `SID_SERVICE_PORT` | Port, default `8787`. |
 | `SID_SERVICE_HOST` | Bind address, default `127.0.0.1` (loopback unless a caller deliberately changes it). |
 
@@ -95,3 +96,13 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8787/sid/verify \
 
 No template library, no Phase 6 minting decisions, no per-tier billing, no
 character-engine license choices — those stay with the gates they belong to.
+
+## Decision log
+
+With `SID_SERVICE_AUDIT_LOG` set, each authorisation decision is one JSON line:
+`seq` (monotonic, continues after a restart), `at`, `decision` (`allow` or
+`refuse`), the named `code` (`verify.completed`, `edit.self`, `token.unknown`,
+`audit.read`, ...), `surface`, `actor`, `sid`, `tenant` and a short `note`.
+Reading is owner-only through `GET /sid/audit` with the same gatekeeper token;
+the read is itself recorded. No token, key or request body is ever written, and
+a record that looks like credential text is refused rather than stored.
