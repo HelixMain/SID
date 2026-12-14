@@ -20,6 +20,7 @@ import { createHash } from "crypto";
 import { canonicalJson, canonicalHash } from "./canonical";
 import { validateCharacter, validateBindings } from "./character";
 import { validateProfiles, declaredProfiles } from "./profiles";
+import { validateAnchoring } from "./anchoring";
 
 export const FORMAT_0_1 = "sid/0.1";
 export const FORMAT_0_2 = "sid/0.2";
@@ -178,6 +179,25 @@ export function verifySid(cert: any, previous?: any): { ok: boolean; errors: str
           if (!Number.isInteger(v) || v < 0) add(`time.calendar.${k} must be a non-negative integer`);
         }
       }
+    }
+  }
+
+  // Minipae anchor reference (`minipae_anchor_ref/1`): optional, but once a
+  // certificate names an anchor it must be internally consistent, and a
+  // pending anchor must never be published as a Bitcoin anchor.
+  if ("anchoring" in cert) {
+    const mem = cert.memory;
+    const nsRoot = mem && typeof mem === "object" ? mem.namespace_root : undefined;
+    for (const e of validateAnchoring(cert.anchoring, nsRoot)) add(e);
+    const ots =
+      cert.anchoring && typeof cert.anchoring === "object" ? cert.anchoring.ots : undefined;
+    if (ots && typeof ots === "object" && ots.state === "pending") {
+      const tt = cert.time && typeof cert.time === "object" ? cert.time : {};
+      if (tt.anchored === true || tt.ots_proof || tt.ots_status === "complete")
+        add(
+          "anchoring.ots.state = pending must not be published as " +
+            'time.anchored = true, time.ots_proof or time.ots_status = "complete"',
+        );
     }
   }
 

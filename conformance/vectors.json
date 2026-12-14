@@ -1,12 +1,30 @@
 {
   "note": "Shared verdict vectors for sid/0.1. Both the TypeScript and the Python implementation must return the same ok/errors for every entry. 'set' is a list of [path..., value] assignments applied to the named base fixture; 'restamp' recomputes acting_hash and hash afterwards (so the vector isolates a semantic rule instead of just re-testing the hash).",
   "vectors": [
-    { "name": "minimal-valid", "base": "minimal", "set": [], "restamp": false, "ok": true },
-    { "name": "full-valid", "base": "full", "set": [], "restamp": false, "ok": true },
+    {
+      "name": "minimal-valid",
+      "base": "minimal",
+      "set": [],
+      "restamp": false,
+      "ok": true
+    },
+    {
+      "name": "full-valid",
+      "base": "full",
+      "set": [],
+      "restamp": false,
+      "ok": true
+    },
     {
       "name": "tampered-name",
       "base": "minimal",
-      "set": [["identity", "name", "impostor"]],
+      "set": [
+        [
+          "identity",
+          "name",
+          "impostor"
+        ]
+      ],
       "restamp": false,
       "ok": false,
       "error": "hash does not match"
@@ -14,7 +32,13 @@
     {
       "name": "bad-odu-link",
       "base": "minimal",
-      "set": [["identity", "odu_link", 1]],
+      "set": [
+        [
+          "identity",
+          "odu_link",
+          1
+        ]
+      ],
       "restamp": true,
       "ok": false,
       "error": "odu_link"
@@ -22,7 +46,14 @@
     {
       "name": "calabash-mismatch",
       "base": "full",
-      "set": [["identity", "calabash", "bottom", 1]],
+      "set": [
+        [
+          "identity",
+          "calabash",
+          "bottom",
+          1
+        ]
+      ],
       "restamp": true,
       "ok": false,
       "error": "calabash"
@@ -31,12 +62,42 @@
       "name": "anchored-pending-proof",
       "base": "minimal",
       "set": [
-        ["status", "live"],
-        ["lifecycle", { "state": "live", "history": [{ "state": "live", "at": "2026-11-11T01:30:00Z" }] }],
-        ["time", "anchored", true],
-        ["time", "ots_proof", "x.ots"],
-        ["time", "ots_status", "pending"],
-        ["time", "clock_source", "okf"]
+        [
+          "status",
+          "live"
+        ],
+        [
+          "lifecycle",
+          {
+            "state": "live",
+            "history": [
+              {
+                "state": "live",
+                "at": "2026-11-11T01:30:00Z"
+              }
+            ]
+          }
+        ],
+        [
+          "time",
+          "anchored",
+          true
+        ],
+        [
+          "time",
+          "ots_proof",
+          "x.ots"
+        ],
+        [
+          "time",
+          "ots_status",
+          "pending"
+        ],
+        [
+          "time",
+          "clock_source",
+          "okf"
+        ]
       ],
       "restamp": true,
       "ok": false,
@@ -46,12 +107,42 @@
       "name": "anchored-wrong-clock",
       "base": "minimal",
       "set": [
-        ["status", "live"],
-        ["lifecycle", { "state": "live", "history": [{ "state": "live", "at": "2026-11-11T01:30:00Z" }] }],
-        ["time", "anchored", true],
-        ["time", "ots_proof", "x.ots"],
-        ["time", "ots_status", "complete"],
-        ["time", "clock_source", "unattested"]
+        [
+          "status",
+          "live"
+        ],
+        [
+          "lifecycle",
+          {
+            "state": "live",
+            "history": [
+              {
+                "state": "live",
+                "at": "2026-11-11T01:30:00Z"
+              }
+            ]
+          }
+        ],
+        [
+          "time",
+          "anchored",
+          true
+        ],
+        [
+          "time",
+          "ots_proof",
+          "x.ots"
+        ],
+        [
+          "time",
+          "ots_status",
+          "complete"
+        ],
+        [
+          "time",
+          "clock_source",
+          "unattested"
+        ]
       ],
       "restamp": true,
       "ok": false,
@@ -61,13 +152,52 @@
       "name": "anchored-complete-okf",
       "base": "minimal",
       "set": [
-        ["status", "live"],
-        ["lifecycle", { "state": "live", "history": [{ "state": "live", "at": "2026-11-11T01:30:00Z" }] }],
-        ["time", "anchored", true],
-        ["time", "ots_proof", "x.ots"],
-        ["time", "ots_status", "complete"],
-        ["time", "clock_source", "okf"],
-        ["time", "calendar", { "epoch": 3, "cycle": 37, "phase": 4, "basis": "height" }]
+        [
+          "status",
+          "live"
+        ],
+        [
+          "lifecycle",
+          {
+            "state": "live",
+            "history": [
+              {
+                "state": "live",
+                "at": "2026-11-11T01:30:00Z"
+              }
+            ]
+          }
+        ],
+        [
+          "time",
+          "anchored",
+          true
+        ],
+        [
+          "time",
+          "ots_proof",
+          "x.ots"
+        ],
+        [
+          "time",
+          "ots_status",
+          "complete"
+        ],
+        [
+          "time",
+          "clock_source",
+          "okf"
+        ],
+        [
+          "time",
+          "calendar",
+          {
+            "epoch": 3,
+            "cycle": 37,
+            "phase": 4,
+            "basis": "height"
+          }
+        ]
       ],
       "restamp": true,
       "ok": true
@@ -75,7 +205,12 @@
     {
       "name": "v1-carrying-a-chain",
       "base": "minimal",
-      "set": [["previous_hash", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]],
+      "set": [
+        [
+          "previous_hash",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      ],
       "restamp": true,
       "ok": false,
       "error": "previous_hash"
@@ -83,7 +218,13 @@
     {
       "name": "secret-in-genesis",
       "base": "minimal",
-      "set": [["genesis", "seed", "deadbeef"]],
+      "set": [
+        [
+          "genesis",
+          "seed",
+          "deadbeef"
+        ]
+      ],
       "restamp": true,
       "ok": false,
       "error": "must not carry seed"
@@ -91,7 +232,14 @@
     {
       "name": "calendar-non-integer",
       "base": "full",
-      "set": [["time", "calendar", "phase", 1.5]],
+      "set": [
+        [
+          "time",
+          "calendar",
+          "phase",
+          1.5
+        ]
+      ],
       "restamp": true,
       "ok": false,
       "error": "calendar.phase"
@@ -99,17 +247,43 @@
     {
       "name": "version-zero",
       "base": "minimal",
-      "set": [["version", 0]],
+      "set": [
+        [
+          "version",
+          0
+        ]
+      ],
       "restamp": true,
       "ok": false,
       "error": "version must be an integer"
     },
-    { "name": "core-only-valid", "base": "core02", "set": [], "restamp": false, "ok": true },
-    { "name": "eco-profile-valid", "base": "eco02", "set": [], "restamp": false, "ok": true },
+    {
+      "name": "core-only-valid",
+      "base": "core02",
+      "set": [],
+      "restamp": false,
+      "ok": true
+    },
+    {
+      "name": "eco-profile-valid",
+      "base": "eco02",
+      "set": [],
+      "restamp": false,
+      "ok": true
+    },
     {
       "name": "undeclared-profile-field",
       "base": "eco02",
-      "set": [["profiles", { "game/npc": { "version": "0.1" } }]],
+      "set": [
+        [
+          "profiles",
+          {
+            "game/npc": {
+              "version": "0.1"
+            }
+          }
+        ]
+      ],
       "restamp": true,
       "ok": false,
       "error": "requires declared profile"
@@ -117,10 +291,127 @@
     {
       "name": "character-tamper",
       "base": "core02",
-      "set": [["character", "genome_hash", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"]],
+      "set": [
+        [
+          "character",
+          "genome_hash",
+          "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        ]
+      ],
       "restamp": false,
       "ok": false,
       "error": "hash does not match"
+    },
+    {
+      "name": "anchoring-confirmed-ok",
+      "base": "full",
+      "set": [
+        [
+          "anchoring",
+          {
+            "schema": "minipae_anchor_ref/1",
+            "agent_pubkey": "npub1k4v0n2qm8z7rj9ce3xhp5dswuy6ta4lgf2e9h8j3n7c5s1p0wq6v8xz2m",
+            "anchor_root": "eaf43ce6fefe5a814bc085d2671c994ee3ed0111c931ea04c20ffb9471f091d2",
+            "anchor_digest": "c1b2a3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "mode": "internal",
+            "ots": {
+              "state": "confirmed",
+              "commitment": "0e3e2357e806b6cdb1f70b54c3a3a17b6714ee1f0e68bebb44a74b1efd512098",
+              "calendar": "alice.btc.calendar.opentimestamps.org",
+              "block_height": 975400,
+              "block_hash": "b2eeb0f0ef6a360dd3502e822dfd52d2cf5dc1a9591a31b4a93c8d63d23f2b88",
+              "merkle_root": "eaf43ce6fefe5a814bc085d2671c994ee3ed0111c931ea04c20ffb9471f091d2",
+              "verified_at": "2026-12-14T09:12:44Z"
+            }
+          }
+        ]
+      ],
+      "restamp": true,
+      "ok": true
+    },
+    {
+      "name": "anchoring-pending-overclaim",
+      "base": "full",
+      "set": [
+        [
+          "anchoring",
+          {
+            "schema": "minipae_anchor_ref/1",
+            "agent_pubkey": "npub1k4v0n2qm8z7rj9ce3xhp5dswuy6ta4lgf2e9h8j3n7c5s1p0wq6v8xz2m",
+            "anchor_root": "eaf43ce6fefe5a814bc085d2671c994ee3ed0111c931ea04c20ffb9471f091d2",
+            "anchor_digest": "c1b2a3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "mode": "internal",
+            "ots": {
+              "state": "pending",
+              "commitment": "0e3e2357e806b6cdb1f70b54c3a3a17b6714ee1f0e68bebb44a74b1efd512098",
+              "calendar": "alice.btc.calendar.opentimestamps.org",
+              "block_height": null,
+              "block_hash": null,
+              "merkle_root": "eaf43ce6fefe5a814bc085d2671c994ee3ed0111c931ea04c20ffb9471f091d2",
+              "verified_at": null
+            }
+          }
+        ]
+      ],
+      "restamp": true,
+      "ok": false,
+      "error": "anchoring.ots.state = pending must not be published"
+    },
+    {
+      "name": "anchoring-root-mismatch",
+      "base": "minimal",
+      "set": [
+        [
+          "anchoring",
+          {
+            "schema": "minipae_anchor_ref/1",
+            "agent_pubkey": "npub1k4v0n2qm8z7rj9ce3xhp5dswuy6ta4lgf2e9h8j3n7c5s1p0wq6v8xz2m",
+            "anchor_root": "eaf43ce6fefe5a814bc085d2671c994ee3ed0111c931ea04c20ffb9471f091d2",
+            "anchor_digest": "c1b2a3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "mode": "internal",
+            "ots": {
+              "state": "confirmed",
+              "commitment": "0e3e2357e806b6cdb1f70b54c3a3a17b6714ee1f0e68bebb44a74b1efd512098",
+              "calendar": "alice.btc.calendar.opentimestamps.org",
+              "block_height": 975400,
+              "block_hash": "b2eeb0f0ef6a360dd3502e822dfd52d2cf5dc1a9591a31b4a93c8d63d23f2b88",
+              "merkle_root": "abababababababababababababababababababababababababababababababab",
+              "verified_at": "2026-12-14T09:12:44Z"
+            }
+          }
+        ]
+      ],
+      "restamp": true,
+      "ok": false,
+      "error": "does not equal anchoring.anchor_root"
+    },
+    {
+      "name": "anchoring-namespace-mismatch",
+      "base": "full",
+      "set": [
+        [
+          "anchoring",
+          {
+            "schema": "minipae_anchor_ref/1",
+            "agent_pubkey": "npub1k4v0n2qm8z7rj9ce3xhp5dswuy6ta4lgf2e9h8j3n7c5s1p0wq6v8xz2m",
+            "anchor_root": "eaf43ce6fefe5a814bc085d2671c994ee3ed0111c931ea04c20ffb9471f091d2",
+            "anchor_digest": "c1b2a3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+            "mode": "sid_namespace_root",
+            "ots": {
+              "state": "confirmed",
+              "commitment": "0e3e2357e806b6cdb1f70b54c3a3a17b6714ee1f0e68bebb44a74b1efd512098",
+              "calendar": "alice.btc.calendar.opentimestamps.org",
+              "block_height": 975400,
+              "block_hash": "b2eeb0f0ef6a360dd3502e822dfd52d2cf5dc1a9591a31b4a93c8d63d23f2b88",
+              "merkle_root": "eaf43ce6fefe5a814bc085d2671c994ee3ed0111c931ea04c20ffb9471f091d2",
+              "verified_at": "2026-12-14T09:12:44Z"
+            }
+          }
+        ]
+      ],
+      "restamp": true,
+      "ok": false,
+      "error": "does not equal memory.namespace_root"
     }
   ]
 }

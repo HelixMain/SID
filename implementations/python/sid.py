@@ -16,6 +16,7 @@ import re
 
 from canonical import acting_hash, canonical_hash
 from character import validate_character, validate_bindings
+from anchoring import validate_anchoring
 from profiles import validate_profiles
 
 FORMAT_0_1 = "sid/0.1"
@@ -161,6 +162,27 @@ def verify_sid(cert, previous=None):
                     v = cal.get(k)
                     if not _is_int(v) or v < 0:
                         add(f"time.calendar.{k} must be a non-negative integer")
+
+    # Minipae anchor reference (`minipae_anchor_ref/1`): optional, but once a
+    # certificate names an anchor it must be internally consistent, and a
+    # pending anchor must never be published as a Bitcoin anchor.
+    if "anchoring" in cert:
+        mem = cert.get("memory")
+        ns_root = mem.get("namespace_root") if isinstance(mem, dict) else None
+        for e in validate_anchoring(cert["anchoring"], ns_root):
+            add(e)
+        ots = cert["anchoring"].get("ots") if isinstance(cert["anchoring"], dict) else None
+        if isinstance(ots, dict) and ots.get("state") == "pending":
+            t = cert.get("time") if isinstance(cert.get("time"), dict) else {}
+            if (
+                t.get("anchored") is True
+                or t.get("ots_proof")
+                or t.get("ots_status") == "complete"
+            ):
+                add(
+                    "anchoring.ots.state = pending must not be published as "
+                    'time.anchored = true, time.ots_proof or time.ots_status = "complete"'
+                )
 
     for forbidden in SECRETS:
         for section in ("genesis", "identity"):

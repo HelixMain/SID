@@ -19,7 +19,9 @@ nothing about the hash or the chain.
 | 12 | every character hash field / renderer binding / reference sheet hash is 64-hex | both |
 | 13 | each binding reference has non-empty `kind` and 64-hex `hash`; no secrets at any depth in `character`/`bindings` | both |
 | 14 | `profiles` known and versioned; profile-specific fields need their declared profile; core-only passes | both |
-| 15 | TypeScript and Python give the same verdict for every vector | both |
+| 15 | `anchoring` (when present): `minipae_anchor_ref/1` schema, `ots.merkle_root == anchor_root`, `sid_namespace_root` mode matches `memory.namespace_root`, a `pending` anchor is never published as an anchor | both |
+| 16 | the three Bitcoin checks (header → block hash, merkle root from txids, proof message = root) on supplied evidence | `verify_anchoring()` / `verifyAnchoring()` |
+| 17 | TypeScript and Python give the same verdict for every vector | both |
 
 Every rule is **data-only** — no Odù corpus, no network, no clock — so any
 implementation can enforce all of them against a certificate it received from
@@ -45,7 +47,28 @@ Calabash reading that contradicts its address, an anchored certificate on a
 pending proof, one with the wrong clock, a correctly anchored one, a v1 carrying
 a chain, a secret in `genesis`, a non-integer calendar coordinate, a zero
 version, a core-only 0.2 certificate, a declared-eco 0.2 certificate, an
-undeclared profile field, and a tampered character genome.
+undeclared profile field, a tampered character genome, and four `anchoring`
+cases (confirmed accepted, a pending anchor published as anchored, a
+`merkle_root` that disagrees with `anchor_root`, a namespace-root mismatch).
+
+## Anchor reference vectors — `conformance/anchoring-vectors.json`
+
+The `anchoring` block is the one place SID re-checks a Bitcoin claim instead of
+only formatting one. Its vectors pin the three checks against a synthetic block
+(a fixed 80-byte header and three txids; only the hashing rules are under test):
+
+```sh
+python3 conformance/run_anchoring_vectors.py          # Python
+cd implementations/typescript && npm test             # same file, verifyAnchoring
+```
+
+Both must agree on `ok`, on the error text and on each of the three checks
+(`block_header`, `merkle_root`, `proof_message`). Regenerate the material with
+`python3 conformance/gen_anchoring_vectors.py` only when the vector set changes;
+the hashes are always computed, never typed. Confirmed passes; missing evidence,
+a pending anchor, a tampered header, a tampered merkle root and a tampered proof
+message all refuse.
+
 
 ## Schema nullability
 
@@ -108,7 +131,9 @@ python3 conformance/birth-event-check.py /tmp/ev.json
 - **Signature authority.** SID does not sign certificates. The gatekeeper (Èṣù / GIX, Rust)
   does. A certificate's authenticity is its anchor + its chain, not a signature this spec
   invents.
-- **Anchor verification.** `time.ots_proof` names a proof; validating it is the anchor
-  tool's job (OpenTimestamps → Bitcoin), not the format's.
+- **Anchor verification.** `time.ots_proof` names a proof; fetching and validating it is the
+  anchor tool's job (OpenTimestamps → Bitcoin). SID carries the reference
+  (`anchoring`, §8.1) and re-runs the three checks on evidence the caller supplies, but it
+  never goes to the network itself and never mints a proof.
 - **Relay behaviour.** That kind 30401 replaces per `d` tag is NIP-01 semantics, not
   something a fixture can prove offline.

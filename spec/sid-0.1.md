@@ -220,6 +220,59 @@ anchor is a *receipt*, not a field the issuer may set by will: `anchored: true` 
 2026-11-11T01:30:00Z, says the issuer" into "existed at or before block N, checkable by
 anyone."
 
+### 8.1 The anchor reference (`minipae_anchor_ref/1`)
+
+`time` carries the claim. The optional top-level `anchoring` block names the proof the claim
+rests on, so a verifier can fetch it without the certificate ever copying a receipt into
+`time.ots_proof`:
+
+```json
+"anchoring": {
+  "schema": "minipae_anchor_ref/1",
+  "agent_pubkey": "npub1… | hex",
+  "anchor_root": "<64-hex>",
+  "anchor_digest": "<64-hex>",
+  "mode": "internal | sid_namespace_root",
+  "ots": {
+    "state": "pending | confirmed",
+    "commitment": "…",
+    "calendar": "…",
+    "block_height": 975400 | null,
+    "block_hash": "<64-hex>" | null,
+    "merkle_root": "<64-hex>" | null,
+    "verified_at": "2026-12-14T09:12:44Z" | null
+  }
+}
+```
+
+`mode: "sid_namespace_root"` binds the anchored root to `memory.namespace_root`, so an anchor
+that claims to cover the memory namespace must name the same root the certificate committed
+to. `mode: "internal"` anchors Minipae's own root and makes no claim about `memory`.
+
+**Four rules the verifier enforces** (`validate_anchoring` / `validateAnchoring`, data-only):
+
+1. `schema` is exactly `minipae_anchor_ref/1`; `anchor_root` and `anchor_digest` are 64-hex;
+   `mode` is one of the two values above.
+2. `ots.merkle_root` equals `anchor_root`. The proof commits to one message; the certificate
+   cannot name two.
+3. A `confirmed` anchor carries `block_height`, `block_hash`, `merkle_root` and
+   `verified_at`; a `pending` anchor carries none of them as a claim.
+4. A `pending` anchor is never published as an anchor: `time.anchored` stays false,
+   `time.ots_proof` stays empty, `time.ots_status` never reads `complete`.
+
+**Three checks that make `confirmed` mean something** (`verify_anchoring` /
+`verifyAnchoring`, run when the caller supplies the raw evidence — the 80-byte block header,
+the block's txids, and the exact message the OTS proof commits to):
+
+5. the header hashes (double SHA-256, display order) to `ots.block_hash`;
+6. `ots.merkle_root` equals the root recomputed from the txids;
+7. the proof message equals that root.
+
+Missing evidence is a refusal, not a pass. Without all three, a hash and a chain are all a
+certificate proves; the anchor stays a claim. `anchoring` is **not** an acting key: adding or
+refreshing an anchor changes `hash` and leaves `acting_hash` alone.
+
+
 ## 9. The birth event (Nostr)
 
 ### 9.1 Kind
@@ -268,7 +321,9 @@ A file claiming `sid/0.1` is conformant only when **all** hold:
 4. `odu_link == (odu_primary << 8) | odu_secondary`;
 5. `lifecycle.state == status`;
 6. the chain rules of §6 hold;
-7. `time.anchored == true` implies a present `ots_proof`.
+7. `time.anchored == true` implies a present `ots_proof`;
+8. an `anchoring` block, when present, follows §8.1 (`minipae_anchor_ref/1`, one root, a
+   pending anchor never published as an anchor).
 
 Schema validity alone proves nothing about the hash or the chain — a verifier must run all
 seven.

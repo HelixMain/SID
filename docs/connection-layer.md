@@ -35,9 +35,15 @@ to GitHub (no push from the SID steward).
   the chain-link check. Claiming verified without `sid_id` fails closed
   (consumer-side rule, e.g. OMO `build_session_context`).
 - Conformance probe: `conformance/birth-event-check.py` (finds a local Minipae
-  checkout via env, see below), `conformance/run_vectors.py`, fixtures in
-  `conformance/fixtures/`.
-- Suites: TypeScript 24/24, Python vectors 16/16.
+  checkout via env, see below), `conformance/run_vectors.py`,
+  `conformance/run_anchoring_vectors.py`, fixtures in `conformance/fixtures/`.
+- Anchor reference (Minipae contract, spec §8.1): `anchoring` block on the
+  certificate, checked data-only by `verify_sid`/`verifySid`; the three Bitcoin
+  checks run in `verify_anchoring(anchoring, evidence)` /
+  `verifyAnchoring(anchoring, evidence)` (`implementations/python/anchoring.py`,
+  `implementations/typescript/src/anchoring.ts`). Evidence is
+  `{header_hex, txids, proof_message}`; missing evidence is a refusal.
+- Suites: TypeScript 57/57, Python vectors 20/20, anchor vectors 8/8.
 
 ### 2. `sid-memory-adapters` — memory root + anchor input
 
@@ -55,8 +61,10 @@ to GitHub (no push from the SID steward).
   blob exactly as the put path recorded it. No plaintext, no keys. Empty
   namespace: §4.5 empty root, `entries={}`, `count=0`.
 - Hard rule: a Minipae calendar proof is **never** copied into a certificate
-  `time.ots_proof` / `anchored=true` claim. Real OpenTimestamps wire interop
-  stays out of scope until the Phase 6 anchor-tool decision.
+  `time.ots_proof` / `anchored=true` claim. A confirmed anchor is referenced
+  through `anchoring` (minipae_anchor_ref/1, sid spec §8.1); a pending one is
+  never published as an anchor. Real OpenTimestamps wire interop stays out of
+  scope until the Phase 6 anchor-tool decision.
 - Suite: 24/24 (incl. the conformance proof that `anchor_export`'s root
   recomputes entry-for-entry).
 

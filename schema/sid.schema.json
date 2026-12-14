@@ -356,6 +356,94 @@
         }
       }
     },
+    "anchoring": {
+      "type": "object",
+      "description": "Optional Minipae anchor reference (minipae_anchor_ref/1). It names the proof; it never copies one. `time.anchored: true` is legal only for a confirmed anchor, and verify_sid()/verifySid() enforces the data-only rules.",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "agent_pubkey",
+        "anchor_root",
+        "anchor_digest",
+        "mode",
+        "ots"
+      ],
+      "properties": {
+        "schema": {
+          "const": "minipae_anchor_ref/1"
+        },
+        "agent_pubkey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "anchor_root": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "anchor_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "mode": {
+          "enum": [
+            "internal",
+            "sid_namespace_root"
+          ]
+        },
+        "ots": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "commitment",
+            "calendar"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "pending",
+                "confirmed"
+              ]
+            },
+            "commitment": {
+              "type": "string",
+              "minLength": 1
+            },
+            "calendar": {
+              "type": "string",
+              "minLength": 1
+            },
+            "block_height": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "block_hash": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "merkle_root": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "verified_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
     "capabilities": {
       "type": "object",
       "properties": {
